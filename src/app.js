@@ -5,7 +5,8 @@ const compression = require('compression');
 const rateLimit = require('express-rate-limit');
 require('dotenv').config();
 
-const consultaRoutes = require('./routes/consulta');
+const queryRoutes = require('./routes/query');
+const webhookRoutes = require('./routes/webhook');
 const errorHandler = require('./middleware/errorHandler');
 const { initializeHandlers } = require('./handlers');
 
@@ -61,15 +62,54 @@ app.use((req, res, next) => {
 });
 
 // Rutas
-app.use('/consulta', consultaRoutes);
+app.use('/query', queryRoutes);
+app.use('/webhook', webhookRoutes);
 
-// Ruta de health check
-app.get('/health', (req, res) => {
+// Ruta de health check global
+app.get('/', (req, res) => {
   res.json({ 
     status: 'OK', 
+    message: 'API de scraping de servicios públicos con WhatsApp Bot',
     timestamp: new Date().toISOString(),
     environment: process.env.NODE_ENV || 'development'
   });
+});
+
+// Ruta de health check detallada
+app.get('/health', (req, res) => {
+  try {
+    const whatsAppService = require('./services/wa.service');
+    const calendarAdapter = require('./services/calendar.adapter');
+    
+    res.json({ 
+      status: 'OK', 
+      timestamp: new Date().toISOString(),
+      environment: process.env.NODE_ENV || 'development',
+      services: {
+        whatsapp: whatsAppService.getConfigStatus(),
+        calendar: calendarAdapter.getConfigStatus(),
+        redis: {
+          configured: !!(process.env.REDIS_URL && process.env.REDIS_TOKEN)
+        }
+      },
+      endpoints: [
+        'GET /',
+        'GET /health',
+        'GET /query/health',
+        'GET /query/sources',
+        'POST /query',
+        'GET /webhook',
+        'POST /webhook',
+        'GET /webhook/health'
+      ]
+    });
+  } catch (error) {
+    res.status(500).json({
+      status: 'ERROR',
+      message: 'Error en health check',
+      timestamp: new Date().toISOString()
+    });
+  }
 });
 
 // Middleware de manejo de errores (debe ir al final)

@@ -10,7 +10,7 @@ class HandlerRegistry {
 
   /**
    * Registra un nuevo handler para un source específico
-   * @param {string} source - Nombre del servicio (anses, edemsa, etc.)
+   * @param {string} source - Nombre del servicio (anses)
    * @param {Object} handler - Instancia del handler que implementa el método execute()
    */
   register(source, handler) {

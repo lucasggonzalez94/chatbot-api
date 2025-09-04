@@ -7,7 +7,7 @@ const router = express.Router();
 /**
  * Schema de validación para el endpoint de consulta
  */
-const consultaSchema = Joi.object({
+const querySchema = Joi.object({
   source: Joi.string()
     .required()
     .min(2)
@@ -18,31 +18,6 @@ const consultaSchema = Joi.object({
       'string.min': 'El source debe tener al menos 2 caracteres',
       'string.max': 'El source no puede exceder 50 caracteres',
       'string.pattern.base': 'El source solo puede contener letras, números, guiones y guiones bajos'
-    }),
-  
-  userId: Joi.string()
-    .when('source', {
-      is: Joi.string().valid('aysam', 'atm'),
-      then: Joi.required(),
-      otherwise: Joi.optional()
-    })
-    .min(1)
-    .max(100)
-    .messages({
-      'string.empty': 'El userId es requerido para este servicio',
-      'any.required': 'El userId es requerido para servicios que requieren credenciales'
-    }),
-
-  nic: Joi.string()
-    .when('source', {
-      is: 'edemsa',
-      then: Joi.required(),
-      otherwise: Joi.optional()
-    })
-    .pattern(/^\d{6,8}$/)
-    .messages({
-      'string.pattern.base': 'El NIC debe contener entre 6 y 8 dígitos numéricos',
-      'any.required': 'El NIC es requerido para consultas de EDEMSA'
     }),
   
   dni: Joi.string()
@@ -56,6 +31,31 @@ const consultaSchema = Joi.object({
       'string.pattern.base': 'El DNI debe contener entre 7 y 8 dígitos numéricos',
       'any.required': 'El DNI es requerido para consultas de ANSES'
     }),
+
+  // Aceptar tanto benefitType (nuevo) como tipoPrestacion (compatibilidad)
+  benefitType: Joi.string()
+    .when('source', {
+      is: 'anses',
+      then: Joi.optional(),
+      otherwise: Joi.forbidden()
+    })
+    .valid('minimo', 'supera_minimo')
+    .messages({
+      'any.only': 'El tipo de prestación debe ser "minimo" o "supera_minimo"',
+      'any.unknown': 'El parámetro benefitType solo es válido para consultas de ANSES'
+    }),
+
+  tipoPrestacion: Joi.string()
+    .when('source', {
+      is: 'anses',
+      then: Joi.optional(),
+      otherwise: Joi.forbidden()
+    })
+    .valid('minimo', 'supera_minimo')
+    .messages({
+      'any.only': 'El tipo de prestación debe ser "minimo" o "supera_minimo"',
+      'any.unknown': 'El parámetro tipoPrestacion solo es válido para consultas de ANSES'
+    }),
   
   // Parámetros adicionales opcionales
   additionalParams: Joi.object().optional()
@@ -65,7 +65,7 @@ const consultaSchema = Joi.object({
  * Middleware de validación de entrada
  */
 const validateInput = (req, res, next) => {
-  const { error, value } = consultaSchema.validate(req.body, { 
+  const { error, value } = querySchema.validate(req.body, { 
     abortEarly: false,
     stripUnknown: true 
   });
@@ -82,6 +82,12 @@ const validateInput = (req, res, next) => {
     });
   }
 
+  // Normalizar: mapear tipoPrestacion -> benefitType si aplica
+  if (!value.benefitType && value.tipoPrestacion) {
+    value.benefitType = value.tipoPrestacion;
+    delete value.tipoPrestacion;
+  }
+
   req.validatedData = value;
   next();
 };
@@ -92,9 +98,9 @@ const validateInput = (req, res, next) => {
  */
 router.post('/', validateInput, async (req, res, next) => {
   try {
-    const { source, userId, dni, nic, additionalParams } = req.validatedData;
+    const { source, userId, dni, nic, benefitType, additionalParams } = req.validatedData;
     
-    console.log(`📥 Nueva consulta recibida - Source: ${source}, UserId: ${userId || 'N/A'}, DNI: ${dni || 'N/A'}, NIC: ${nic || 'N/A'}`);
+    console.log(`📥 Nueva consulta recibida - Source: ${source}, UserId: ${userId || 'N/A'}, DNI: ${dni || 'N/A'}, NIC: ${nic || 'N/A'}, BenefitType: ${benefitType || 'N/A'}`);
 
     // Verificar si existe handler para el source
     if (!handlerRegistry.hasHandler(source)) {
@@ -111,6 +117,7 @@ router.post('/', validateInput, async (req, res, next) => {
       userId,
       dni,
       nic,
+      benefitType,
       ...additionalParams
     };
 

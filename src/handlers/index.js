@@ -5,7 +5,6 @@
 
 const handlerRegistry = require('./HandlerRegistry');
 const AnsesHandler = require('./AnsesHandler');
-const EdemsaHandler = require('./EdemsaHandler');
 
 /**
  * Inicializa y registra todos los handlers disponibles
@@ -17,10 +16,6 @@ function initializeHandlers() {
     // Registrar handler de ANSES
     const ansesHandler = new AnsesHandler();
     handlerRegistry.register('anses', ansesHandler);
-
-    // Registrar handler de EDEMSA
-    const edemsaHandler = new EdemsaHandler();
-    handlerRegistry.register('edemsa', edemsaHandler);
 
     // Aquí se pueden agregar más handlers en el futuro
     // Ejemplo:

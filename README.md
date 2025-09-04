@@ -1,15 +1,17 @@
-# API REST Modular para Scraping de Servicios Públicos
+# API REST Modular para Scraping de Servicios Públicos + WhatsApp Bot
 
-API REST desarrollada con Node.js y Express para consultar información de distintos servicios públicos mediante scraping web. Utiliza una arquitectura modular basada en el patrón Strategy que permite agregar nuevos servicios fácilmente.
+API REST desarrollada con Node.js y Express para consultar información de distintos servicios públicos mediante scraping web. Incluye un bot de WhatsApp que responde "¿Cuándo cobro?" usando WhatsApp Cloud API. Utiliza una arquitectura modular basada en el patrón Strategy que permite agregar nuevos servicios fácilmente.
 
 ## 🚀 Características
 
 - **Arquitectura modular**: Patrón Strategy para handlers escalables
+- **Bot de WhatsApp**: FSM conversacional para consultas de ANSES
+- **Sesiones inteligentes**: Redis + fallback en memoria con TTL 24h
 - **Seguridad robusta**: Helmet.js, CORS, rate limiting, cifrado AES-256-GCM
 - **Base de datos**: Integración con Supabase para credenciales cifradas
 - **Manejo de errores**: Sistema centralizado con códigos específicos
 - **Scraping inteligente**: Puppeteer con múltiples estrategias de extracción
-- **Validación**: Joi para validación de entrada robusta
+- **Validación**: Joi + Zod para validación robusta
 
 ## 📋 Servicios Implementados
 
@@ -18,16 +20,18 @@ API REST desarrollada con Node.js y Express para consultar información de disti
 - **Parámetros**: `{ "source": "anses", "dni": "12345678" }`
 - **Función**: Consulta fecha de cobro de jubilación según DNI
 
-### EDEMSA
-- **Endpoint**: `POST /consulta`
-- **Parámetros**: `{ "source": "edemsa", "userId": "user123" }`
-- **Función**: Obtiene monto a pagar y fecha de vencimiento usando credenciales almacenadas
+### WhatsApp Bot
+- **Endpoint**: `GET/POST /webhook`
+- **Función**: Bot conversacional que responde "¿Cuándo cobro?" 
+- **Flujo**: Solicita DNI → Pregunta si supera haber mínimo → Consulta calendario ANSES → Responde fecha
 
 ## 🛠️ Instalación
 
 ### Prerrequisitos
 - Node.js >= 16.0.0
 - Cuenta en Supabase (gratuita)
+- Cuenta en Meta for Developers (para WhatsApp Cloud API)
+- Cuenta en Upstash (opcional, para Redis)
 
 ### Pasos de instalación
 
@@ -49,6 +53,18 @@ NODE_ENV=development
 SUPABASE_URL=tu_url_de_supabase
 SUPABASE_ANON_KEY=tu_clave_anonima_de_supabase
 ENCRYPTION_KEY=tu_clave_de_cifrado_de_32_caracteres
+
+# WhatsApp Cloud API
+META_WA_TOKEN=tu_token_de_meta
+META_WA_PHONE_ID=tu_phone_number_id
+VERIFY_TOKEN=tu_token_de_verificacion
+
+# Calendar API (endpoint existente)
+CALENDAR_API_URL=http://localhost:3000
+
+# Redis (opcional)
+REDIS_URL=tu_redis_url
+REDIS_TOKEN=tu_redis_token
 ```
 
 3. **Configurar base de datos en Supabase**
@@ -61,13 +77,26 @@ ENCRYPTION_KEY=tu_clave_de_cifrado_de_32_caracteres
 node -e "console.log(require('./src/utils/encryption').generateEncryptionKey())"
 ```
 
-5. **Iniciar servidor**
+5. **Configurar WhatsApp Cloud API**
+- Crear app en [Meta for Developers](https://developers.facebook.com/)
+- Configurar WhatsApp Cloud API
+- Obtener token de acceso y Phone Number ID
+- Configurar webhook URL: `https://tu-dominio.com/webhook`
+- Usar VERIFY_TOKEN definido en tu `.env`
+
+6. **Iniciar servidor**
 ```bash
+# Instalar dependencias nuevas
+npm install
+
 # Desarrollo
 npm run dev
 
 # Producción
 npm start
+
+# Ejecutar tests
+npm test
 ```
 
 ## 📡 API Endpoints
@@ -78,19 +107,8 @@ Endpoint principal para consultar servicios.
 **Request Body:**
 ```json
 {
-  "source": "anses|edemsa",
-  "userId": "string (requerido para edemsa)",
+  "source": "anses",
   "dni": "string (requerido para anses)"
-}
-```
-
-**Respuesta exitosa:**
-```json
-{
-  "source": "EDEMSA",
-  "monto": 10500.50,
-  "vencimiento": "03/09/2025",
-  "error": false
 }
 ```
 
@@ -108,27 +126,6 @@ Lista todos los servicios disponibles.
 
 ### GET /health
 Health check del servidor.
-
-## 🔐 Gestión de Credenciales
-
-### Guardar credenciales de usuario
-```javascript
-const { saveUserCredentials } = require('./src/utils/supabase');
-
-await saveUserCredentials('user123', 'edemsa', {
-  username: 'mi_usuario',
-  password: 'mi_contraseña',
-  additionalData: { /* datos opcionales */ }
-});
-```
-
-### Obtener credenciales
-```javascript
-const { getUserCredentials } = require('./src/utils/supabase');
-
-const credentials = await getUserCredentials('user123', 'edemsa');
-// Las credenciales se descifran automáticamente
-```
 
 ## 🔧 Agregar Nuevos Servicios
 
@@ -220,7 +217,6 @@ src/
 │   ├── BaseHandler.js     # Clase base abstracta
 │   ├── HandlerRegistry.js # Registro de handlers
 │   ├── AnsesHandler.js    # Handler de ANSES
-│   ├── EdemsaHandler.js   # Handler de EDEMSA
 │   └── index.js           # Inicialización
 ├── middleware/            # Middlewares
 │   └── errorHandler.js    # Manejo centralizado de errores
